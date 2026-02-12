@@ -1,0 +1,218 @@
+@page
+@model UrlShortener.Pages.IndexModel
+@{
+    ViewData["Title"] = "Сокращение URL";
+}
+
+<div class="container mt-4">
+    <h1 class="mb-4">Сокращение URL</h1>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <h5 class="card-title">Создать новую сокращенную ссылку</h5>
+            <form id="createForm" class="row g-3">
+                <div class="col-md-10">
+                    <input type="url" class="form-control" id="originalUrl" placeholder="Введите URL для сокращения" required>
+                    <div class="invalid-feedback" id="urlError"></div>
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-primary w-100">Сократить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <h5 class="card-title mb-3">Сокращенные ссылки</h5>
+            <div class="table-responsive">
+                <table class="table table-striped table-hover">
+                    <thead>
+                        <tr>
+                            <th>Длинный URL</th>
+                            <th>Сокращенный URL</th>
+                            <th>Дата создания</th>
+                            <th>Количество переходов</th>
+                            <th>Управление</th>
+                        </tr>
+                    </thead>
+                    <tbody id="urlsTableBody">
+                        @if (Model.ShortUrls != null && Model.ShortUrls.Any())
+                        {
+                            @foreach (var url in Model.ShortUrls)
+                            {
+                                <tr data-id="@url.Id">
+                                    <td class="original-url-cell">
+                                        <span class="original-url-text">@url.OriginalUrl</span>
+                                        <input type="url" class="form-control form-control-sm d-none original-url-input" value="@url.OriginalUrl">
+                                    </td>
+                                    <td>
+                                        <a href="/@url.ShortCode" target="_blank" class="text-decoration-none">
+                                            @($"{Request.Scheme}://{Request.Host}/{url.ShortCode}")
+                                        </a>
+                                    </td>
+                                    <td>@url.CreatedAt.ToString("dd.MM.yyyy HH:mm")</td>
+                                    <td>@url.ClickCount</td>
+                                    <td>
+                                        <button class="btn btn-sm btn-outline-primary edit-btn" data-id="@url.Id">Редактировать</button>
+                                        <button class="btn btn-sm btn-outline-danger delete-btn" data-id="@url.Id">Удалить</button>
+                                        <button class="btn btn-sm btn-success save-btn d-none" data-id="@url.Id">Сохранить</button>
+                                        <button class="btn btn-sm btn-secondary cancel-btn d-none" data-id="@url.Id">Отмена</button>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        else
+                        {
+                            <tr>
+                                <td colspan="5" class="text-center text-muted">Нет сокращенных ссылок</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const baseUrl = '@($"{Request.Scheme}://{Request.Host}")';
+
+        // Обработка создания новой ссылки
+        document.getElementById('createForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const urlInput = document.getElementById('originalUrl');
+            const url = urlInput.value.trim();
+            const errorDiv = document.getElementById('urlError');
+
+            if (!url) {
+                urlInput.classList.add('is-invalid');
+                errorDiv.textContent = 'Введите URL';
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/api', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ url: url })
+                });
+
+                if (response.ok) {
+                    location.reload();
+                } else {
+                    const error = await response.json();
+                    urlInput.classList.add('is-invalid');
+                    errorDiv.textContent = error.error || 'Ошибка при создании ссылки';
+                }
+            } catch (error) {
+                urlInput.classList.add('is-invalid');
+                errorDiv.textContent = 'Ошибка соединения с сервером';
+            }
+        });
+
+        // Обработка редактирования
+        document.querySelectorAll('.edit-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                const id = this.dataset.id;
+                const row = this.closest('tr');
+                const textSpan = row.querySelector('.original-url-text');
+                const input = row.querySelector('.original-url-input');
+                const editBtn = row.querySelector('.edit-btn');
+                const deleteBtn = row.querySelector('.delete-btn');
+                const saveBtn = row.querySelector('.save-btn');
+                const cancelBtn = row.querySelector('.cancel-btn');
+
+                textSpan.classList.add('d-none');
+                input.classList.remove('d-none');
+                editBtn.classList.add('d-none');
+                deleteBtn.classList.add('d-none');
+                saveBtn.classList.remove('d-none');
+                cancelBtn.classList.remove('d-none');
+            });
+        });
+
+        // Обработка сохранения
+        document.querySelectorAll('.save-btn').forEach(btn => {
+            btn.addEventListener('click', async function() {
+                const id = this.dataset.id;
+                const row = this.closest('tr');
+                const input = row.querySelector('.original-url-input');
+                const newUrl = input.value.trim();
+
+                if (!newUrl) {
+                    alert('URL не может быть пустым');
+                    return;
+                }
+
+                try {
+                    const response = await fetch(`/api/api/${id}`, {
+                        method: 'PUT',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        },
+                        body: JSON.stringify({ url: newUrl })
+                    });
+
+                    if (response.ok) {
+                        location.reload();
+                    } else {
+                        const error = await response.json();
+                        alert(error.error || 'Ошибка при обновлении ссылки');
+                    }
+                } catch (error) {
+                    alert('Ошибка соединения с сервером');
+                }
+            });
+        });
+
+        // Обработка отмены редактирования
+        document.querySelectorAll('.cancel-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                const row = this.closest('tr');
+                const textSpan = row.querySelector('.original-url-text');
+                const input = row.querySelector('.original-url-input');
+                const editBtn = row.querySelector('.edit-btn');
+                const deleteBtn = row.querySelector('.delete-btn');
+                const saveBtn = row.querySelector('.save-btn');
+                const cancelBtn = row.querySelector('.cancel-btn');
+
+                input.value = textSpan.textContent;
+                textSpan.classList.remove('d-none');
+                input.classList.add('d-none');
+                editBtn.classList.remove('d-none');
+                deleteBtn.classList.remove('d-none');
+                saveBtn.classList.add('d-none');
+                cancelBtn.classList.add('d-none');
+            });
+        });
+
+        // Обработка удаления
+        document.querySelectorAll('.delete-btn').forEach(btn => {
+            btn.addEventListener('click', async function() {
+                if (!confirm('Вы уверены, что хотите удалить эту ссылку?')) {
+                    return;
+                }
+
+                const id = this.dataset.id;
+
+                try {
+                    const response = await fetch(`/api/api/${id}`, {
+                        method: 'DELETE'
+                    });
+
+                    if (response.ok) {
+                        location.reload();
+                    } else {
+                        alert('Ошибка при удалении ссылки');
+                    }
+                } catch (error) {
+                    alert('Ошибка соединения с сервером');
+                }
+            });
+        });
+    </script>
+}
